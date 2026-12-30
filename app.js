@@ -106,13 +106,10 @@ async function fetchDailySnowfall() {
     const csvText = await response.text();
     const data = parseCSV(csvText);
 
-    const startDate = new Date('2025-10-01');
-    const endDate = new Date('2026-04-30');
+    if (data.length === 0) return data;
 
-    return data.filter(row => {
-      const date = new Date(row.date);
-      return date >= startDate && date <= endDate;
-    });
+    // Show the season of the latest row
+    return filterSeasonRows(data, getSeasonStartYear(data[data.length - 1].date));
   } catch (error) {
     console.error('Error fetching daily snowfall:', error);
     throw error;

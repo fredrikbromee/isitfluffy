@@ -2,11 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const { calculateSnowfall } = require('./snowfall.js');
 const { addAccumulatedSnowfall } = require('./accumulation.js');
+const { getObservationDay, getSeasonStartYear, getCurrentSeasonStartYear, filterSeasonRows, getSeasonFilename } = require('./season.js');
 const { STATION_ID, PARAMETER_CODES, parseSMHITimestamp, parseSMHIEntry, fetchSMHIData } = require('./smhi_api.js');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const WEATHER_DATA_FILE = path.join(DATA_DIR, 'weather_data.csv');
 const AGGREGATED_DATA_FILE = path.join(DATA_DIR, 'aggregated_data.csv');
+const HISTORIC_DATA_DIR = path.join(DATA_DIR, 'historic');
 
 // fetchSMHIData is now in smhi_api.js (shared)
 
@@ -97,23 +99,26 @@ function getExistingTimestamps() {
 }
 
 /**
- * Fetch hourly data for the last 24-48 hours to ensure we capture the full day
+ * Fetch hourly data we don't have yet
+ *
+ * Uses 'latest-months' so that hours SMHI publishes late, or that a failed run
+ * missed, are filled in by the next run.
  */
 async function fetchHourlyData() {
   const existingTimestamps = getExistingTimestamps();
   const hourlyData = [];
   
-  // Fetch data for each parameter - use 'latest-day' to get more data
+  // Fetch data for each parameter
   const parameterPromises = Object.entries(PARAMETER_CODES).map(async ([key, code]) => {
     try {
-      // Try latest-day first, fallback to latest-hour if needed
+      // Try latest-months first, fallback to latest-day if needed
       let data = null;
       try {
-        data = await fetchSMHIData(code, STATION_ID, 'latest-day');
+        data = await fetchSMHIData(code, STATION_ID, 'latest-months');
       } catch (error) {
-        // Try latest-hour as fallback
+        // Try latest-day as fallback
         try {
-          data = await fetchSMHIData(code, STATION_ID, 'latest-hour');
+          data = await fetchSMHIData(code, STATION_ID, 'latest-day');
         } catch (fallbackError) {
           // Parameter not available for this period
           console.error(`Failed to fetch ${key} (parameter ${code}): ${fallbackError.message}`);
@@ -203,31 +208,35 @@ function appendHourlyData(hourlyData) {
 }
 
 /**
- * Get hour in CET timezone (handles both CET and CEST)
- * CET is UTC+1, CEST is UTC+2 (last Sunday in March to last Sunday in October)
+ * Add accumulated snowfall to one season's daily rows and write them to a CSV file
  */
-function getHourInCET(date) {
-  // Use Intl.DateTimeFormat to get time in Europe/Stockholm timezone (CET/CEST)
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Europe/Stockholm',
-    hour: '2-digit',
-    hour12: false
-  });
-  return parseInt(formatter.format(date));
+function writeDailyFile(filePath, rows) {
+  const accumulatedRows = addAccumulatedSnowfall(rows);
+
+  const header = 'date,snowfall_cm,slr,temp_max,temp_min,humidity_avg,accumulated_snowfall_cm\n';
+  const dailyLines = accumulatedRows.map(row =>
+    `${row.date},${row.snowfall_cm},${row.slr},${row.temp_max},${row.temp_min},${row.humidity_avg},${row.accumulated_snowfall_cm}`
+  );
+
+  fs.writeFileSync(filePath, header + dailyLines.join('\n') + '\n');
 }
 
 /**
- * Get date string in CET timezone for day grouping
+ * Write completed seasons to data/historic. Existing files are never overwritten.
  */
-function getDateKeyInCET(date) {
-  // Use Intl.DateTimeFormat to get date in Europe/Stockholm timezone (CET/CEST)
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Stockholm',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  });
-  return formatter.format(date); // Returns YYYY-MM-DD format
+function archiveCompletedSeasons(rows, currentSeason) {
+  const seasons = new Set(rows.map(row => getSeasonStartYear(row.date)));
+
+  for (const season of seasons) {
+    if (season >= currentSeason) continue;
+
+    const filePath = path.join(HISTORIC_DATA_DIR, getSeasonFilename(season));
+    const seasonRows = filterSeasonRows(rows, season);
+    if (seasonRows.length === 0 || fs.existsSync(filePath)) continue;
+
+    writeDailyFile(filePath, seasonRows);
+    console.log(`Archived season ${season}-${season + 1} (${seasonRows.length} days)`);
+  }
 }
 
 /**
@@ -242,7 +251,7 @@ function calculateDailySnowfall() {
   const content = fs.readFileSync(WEATHER_DATA_FILE, 'utf-8');
   const lines = content.trim().split('\n').slice(1); // Skip header
   
-  // Group by day (8 AM CET - 8 AM CET next day)
+  // Group by day (08:00-08:00 Swedish time)
   const dailyTotals = {};
   
   for (const line of lines) {
@@ -256,19 +265,7 @@ function calculateDailySnowfall() {
     
     if (isNaN(temperature) || isNaN(precipitation)) continue;
     
-    // Parse timestamp and determine which day it belongs to (8 AM CET - 8 AM CET next day)
-    const date = new Date(timestamp);
-    const hourCET = getHourInCET(date);
-    
-    // If before 8 AM CET, it belongs to previous day
-    let dayKey;
-    if (hourCET < 8) {
-      const prevDay = new Date(date);
-      prevDay.setDate(prevDay.getDate() - 1);
-      dayKey = getDateKeyInCET(prevDay);
-    } else {
-      dayKey = getDateKeyInCET(date);
-    }
+    const dayKey = getObservationDay(new Date(timestamp));
     
     if (!dailyTotals[dayKey]) {
       dailyTotals[dayKey] = { 
@@ -338,26 +335,31 @@ function calculateDailySnowfall() {
     };
   });
 
-  // Add accumulated snowfall, filtering out days before Nov 1, 2025
-  const accumulatedRows = addAccumulatedSnowfall(rows, {
-    seasonStartMonth: 10, // November
-    seasonStartDay: 1,
-    cutoffDate: '2025-11-01',
-  });
+  if (rows.length === 0) {
+    console.log('No daily data to aggregate');
+    return;
+  }
 
-  const header = 'date,snowfall_cm,slr,temp_max,temp_min,humidity_avg,accumulated_snowfall_cm\n';
-  const dailyLines = accumulatedRows.map(row =>
-    `${row.date},${row.snowfall_cm},${row.slr},${row.temp_max},${row.temp_min},${row.humidity_avg},${row.accumulated_snowfall_cm}`
-  );
+  // aggregated_data.csv holds only the season of the latest day; earlier ones are archived
+  const currentSeason = getSeasonStartYear(rows[rows.length - 1].date);
+  archiveCompletedSeasons(rows, currentSeason);
 
-  fs.writeFileSync(AGGREGATED_DATA_FILE, header + dailyLines.join('\n') + '\n');
-  console.log(`Updated daily aggregated data for ${dailyLines.length} days (filtered to Nov 1st, 2025 onwards)`);
+  const currentRows = rows.filter(row => getSeasonStartYear(row.date) === currentSeason);
+  writeDailyFile(AGGREGATED_DATA_FILE, currentRows);
+  console.log(`Updated daily aggregated data for ${currentRows.length} days (season ${currentSeason}-${currentSeason + 1})`);
+}
+
+/**
+ * Default bootstrap start: a month before the current season begins
+ */
+function getDefaultStartDate() {
+  return `${getCurrentSeasonStartYear()}-10-01`;
 }
 
 /**
  * Bootstrap function to fetch historical data from a start date
  */
-async function bootstrapHistoricalData(startDate = '2025-10-01') {
+async function bootstrapHistoricalData(startDate = getDefaultStartDate()) {
   try {
     console.log(`Starting historical data bootstrap from ${startDate}...`);
     initializeCSVFiles();
@@ -503,7 +505,7 @@ if (require.main === module) {
   // Check for bootstrap flag
   const args = process.argv.slice(2);
   if (args.includes('--bootstrap') || args.includes('-b')) {
-    const startDate = args.find(arg => arg.startsWith('--start='))?.split('=')[1] || '2025-10-01';
+    const startDate = args.find(arg => arg.startsWith('--start='))?.split('=')[1] || getDefaultStartDate();
     bootstrapHistoricalData(startDate);
   } else {
     main();

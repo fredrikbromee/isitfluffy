@@ -45,7 +45,7 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add data/*.csv
+          git add data/*.csv data/historic/*.csv
           git commit -m "Update weather data - $(date +'%Y-%m-%d %H:%M:%S UTC')"
           git push
 

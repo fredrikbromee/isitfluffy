@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { calculateSnowfall } = require('./snowfall.js');
 const { addAccumulatedSnowfall } = require('./accumulation.js');
+const { getObservationDay } = require('./season.js');
 
 const RAW_DATA_DIR = path.join(__dirname, 'data', 'raw');
 const HISTORIC_DATA_DIR = path.join(__dirname, 'data', 'historic');
@@ -88,51 +89,6 @@ function parseWindCSV(filePath) {
   }
   
   return data;
-}
-
-/**
- * Get hour in CET (UTC+1, or UTC+2 during DST)
- * Simplified: CET is UTC+1, CEST is UTC+2
- */
-function getHourInCET(date) {
-  const utcHour = date.getUTCHours();
-  // DST: last Sunday in March to last Sunday in October
-  const month = date.getUTCMonth();
-  const day = date.getUTCDate();
-  const dayOfWeek = date.getUTCDay();
-  
-  // Approximate DST: March-October (simplified)
-  const isDST = month >= 2 && month <= 9; // March (2) to October (9)
-  return isDST ? (utcHour + 2) % 24 : (utcHour + 1) % 24;
-}
-
-/**
- * Get date key in CET (YYYY-MM-DD)
- */
-function getDateKeyInCET(date) {
-  const utcDate = new Date(date);
-  const month = utcDate.getUTCMonth();
-  const day = utcDate.getUTCDate();
-  const year = utcDate.getUTCFullYear();
-  
-  // Adjust for CET timezone
-  const hourCET = getHourInCET(date);
-  const hourUTC = date.getUTCHours();
-  
-  // If CET hour is before UTC hour, we're in next day in CET
-  let cetYear = year;
-  let cetMonth = month;
-  let cetDay = day;
-  
-  if (hourCET < hourUTC || (hourCET === 0 && hourUTC > 0)) {
-    const nextDay = new Date(utcDate);
-    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-    cetYear = nextDay.getUTCFullYear();
-    cetMonth = nextDay.getUTCMonth();
-    cetDay = nextDay.getUTCDate();
-  }
-  
-  return `${cetYear}-${String(cetMonth + 1).padStart(2, '0')}-${String(cetDay).padStart(2, '0')}`;
 }
 
 /**
@@ -289,22 +245,11 @@ function combineHourlyData(data) {
  * Calculate daily aggregates grouped by winter season
  */
 function calculateDailyAggregates(hourlyData) {
-  // Group by day (8 AM CET - 8 AM CET next day) and winter season
+  // Group by day (08:00-08:00 Swedish time) and winter season
   const dailyBySeason = {};
   
   for (const hour of hourlyData) {
-    const date = hour.timestamp;
-    const hourCET = getHourInCET(date);
-    
-    // Determine which day this hour belongs to (8 AM CET - 8 AM CET next day)
-    let dayKey;
-    if (hourCET < 8) {
-      const prevDay = new Date(date);
-      prevDay.setUTCDate(prevDay.getUTCDate() - 1);
-      dayKey = getDateKeyInCET(prevDay);
-    } else {
-      dayKey = getDateKeyInCET(date);
-    }
+    const dayKey = getObservationDay(hour.timestamp);
     
     // Get winter season
     const season = getWinterSeason(new Date(dayKey));

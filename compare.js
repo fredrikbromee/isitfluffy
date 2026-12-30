@@ -27,15 +27,6 @@ function parseCSV(csvText) {
 }
 
 /**
- * Get season filename from year
- */
-function getSeasonFilename(year) {
-    const year1 = String(year).slice(-2);
-    const year2 = String(year + 1).slice(-2);
-    return `agg${year1}${year2}.csv`;
-}
-
-/**
  * Fetch data for a specific season
  */
 async function fetchSeasonData(year) {
@@ -198,9 +189,9 @@ async function loadAllSeasons() {
     // Seasons to exclude (broken measurement equipment)
     const excludedSeasons = [2017]; // 2017-2018 season had broken equipment
 
-    // Load historic seasons (1995-2024)
+    // Load historic seasons (1995 to last completed season)
     const historicYears = [];
-    for (let year = 1995; year <= 2024; year++) {
+    for (let year = 1995; year < getCurrentSeasonStartYear(); year++) {
         if (!excludedSeasons.includes(year)) {
             historicYears.push(year);
         }
@@ -222,12 +213,11 @@ async function loadAllSeasons() {
         }
     });
 
-    // Load current season (2025-2026)
+    // Load current season
     const currentData = await fetchCurrentSeasonData();
     if (currentData && currentData.length > 0) {
-        const firstDate = new Date(currentData[0].date);
-        const currentYear = firstDate.getMonth() >= 6 ? firstDate.getFullYear() : firstDate.getFullYear() - 1;
-        seasons.push(processSeasonData(currentData, currentYear, true));
+        const currentYear = getSeasonStartYear(currentData[currentData.length - 1].date);
+        seasons.push(processSeasonData(filterSeasonRows(currentData, currentYear), currentYear, true));
     }
 
     seasons.sort((a, b) => a.year - b.year);
@@ -278,12 +268,10 @@ function groupIntoFiveYearPeriods(seasons) {
     }
 
     // Add current season as separate line
-    const now = new Date();
-    const currentSeasonYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-    const currentSeason = seasons.find(s => s.year === currentSeasonYear);
+    const currentSeason = seasons.find(s => s.isCurrent);
     if (currentSeason) {
         result.push({
-            label: `${currentSeasonYear}-${String(currentSeasonYear + 1).slice(-2)} (nu)`,
+            label: `${currentSeason.seasonLabel} (nu)`,
             data: currentSeason.data,
             color: 'rgba(220, 53, 69, 0.95)',
             seasonCount: 1,
@@ -301,10 +289,8 @@ function groupIntoFiveYearPeriods(seasons) {
  */
 function calculateBands(seasons) {
     // Exclude current incomplete season from min/max/avg calculation
-    const now = new Date();
-    const currentSeasonYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-    const completedSeasons = seasons.filter(s => s.year !== currentSeasonYear);
-    const currentSeason = seasons.find(s => s.year === currentSeasonYear);
+    const completedSeasons = seasons.filter(s => !s.isCurrent);
+    const currentSeason = seasons.find(s => s.isCurrent);
 
     const minData = new Array(182).fill(Infinity);
     const maxData = new Array(182).fill(-Infinity);
@@ -337,9 +323,7 @@ function calculateBands(seasons) {
 function calculateStats(seasons) {
     if (seasons.length === 0) return null;
 
-    const now = new Date();
-    const currentSeasonYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-    const completedSeasons = seasons.filter(s => s.year !== currentSeasonYear);
+    const completedSeasons = seasons.filter(s => !s.isCurrent);
 
     const totals = seasons.map(s => ({ year: s.year, total: s.finalTotal }));
     totals.sort((a, b) => b.total - a.total);

@@ -7,18 +7,16 @@
  */
 async function getAvailableSeasons() {
   // We know the pattern: agg9596.csv means season 1995-1996 (starting year 1995)
-  // The files go from agg9596 to agg2425 (1995 to 2024)
+  // The files go from agg9596 to the last completed season
   const years = [];
-  for (let year = 1995; year <= 2024; year++) {
+  for (let year = 1995; year <= getLastCompletedSeason(); year++) {
     years.push(year);
   }
   
   // Fetch all seasons in parallel instead of sequentially
   const results = await Promise.all(
     years.map(async (year) => {
-      const year1 = String(year).slice(-2);
-      const year2 = String(year + 1).slice(-2);
-      const filename = `agg${year1}${year2}.csv`;
+      const filename = getSeasonFilename(year);
       try {
         const response = await fetch(`data/historic/${filename}`, { method: 'HEAD' });
         return response.ok ? year : null;
@@ -32,14 +30,10 @@ async function getAvailableSeasons() {
 }
 
 /**
- * Get winter season filename from year
- * @param {number} year - Starting year of winter season (e.g., 2024 for 2024-2025)
- * @returns {string} Filename like "agg2425.csv"
+ * Get starting year of the last completed season
  */
-function getSeasonFilename(year) {
-  const year1 = String(year).slice(-2);
-  const year2 = String(year + 1).slice(-2);
-  return `agg${year1}${year2}.csv`;
+function getLastCompletedSeason() {
+  return getCurrentSeasonStartYear() - 1;
 }
 
 /**
@@ -50,7 +44,7 @@ function getYearFromURL() {
   const yearParam = params.get('year');
   if (yearParam) {
     const year = parseInt(yearParam, 10);
-    if (!isNaN(year) && year >= 1995 && year <= 2024) {
+    if (!isNaN(year) && year >= 1995 && year <= getLastCompletedSeason()) {
       return year;
     }
   }
@@ -130,8 +124,8 @@ async function fetchHistoricalData(year) {
 let availableSeasons = [];
 
 async function initializeSeasons() {
-  // Use URL year or default to 2024
-  const selectedYear = getYearFromURL() || 2024;
+  // Use URL year or default to the last completed season
+  const selectedYear = getYearFromURL() || getLastCompletedSeason();
   
   // Start loading the requested season immediately
   const loadPromise = loadSeason(selectedYear, false); // Don't update navigation yet

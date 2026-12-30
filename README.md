@@ -4,7 +4,7 @@ A mobile-friendly web application that displays recent snowfall data for Klövsj
 
 ## Features
 
-- Daily snowfall accumulation chart (8 AM - 8 AM next day) for the ski season (Oct 2025 - Apr 2026)
+- Daily snowfall accumulation chart (8 AM - 8 AM next day) for the current ski season (Nov - Apr, switches automatically on Nov 1)
 - Live hourly snowfall chart for the last 24 hours
 - Data fetched from SMHI weather station 124300
 - Automatic daily data updates via GitHub Actions
@@ -17,11 +17,13 @@ A mobile-friendly web application that displays recent snowfall data for Klövsj
 ## Project Structure
 
 - `fetch_data.js`: Node.js script that runs daily to fetch and process weather data
+- `season.js`: Shared season rules (which season is current, file names)
 - `snowfall.js`: Shared snowfall calculation function
 - `index.html`: Main web application
 - `app.js`: Client-side JavaScript for charts and API calls
 - `data/weather_data.csv`: Hourly raw weather data
-- `data/aggregated_data.csv`: Daily aggregated data (snowfall, SLR, temperature min/max, humidity avg)
+- `data/historic/`: Daily aggregated data for completed seasons, one file per season
+- `data/aggregated_data.csv`: Daily aggregated data for the current season (snowfall, SLR, temperature min/max, humidity avg)
 
 ## Development
 

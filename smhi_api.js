@@ -9,7 +9,7 @@ const PARAMETER_CODES = {
   precipitation: 7,
   wind_direction: 3,  // Parameter 3: Vindriktning (Wind direction in degrees)
   // wind_gust: 18,  // Not available for station 124300
-  humidity: 5,
+  humidity: 6,         // Parameter 6: Relativ luftfuktighet (Relative humidity in %)
   wind_speed: 4,      // Parameter 4: Vindhastighet (Wind speed in m/s)
   visibility: 19
 };
