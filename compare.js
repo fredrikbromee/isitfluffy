@@ -229,19 +229,29 @@ async function loadAllSeasons() {
  * Group seasons into 5-year periods
  */
 function groupIntoFiveYearPeriods(seasons) {
+    // 5-year periods from 1995 up to the last completed season (last period may be partial)
+    // Excluded seasons (2017) are never loaded, so they don't count towards a period
+    const currentSeasonYear = getCurrentSeasonStartYear();
+    const periodStarts = [];
+    for (let start = 1995; start < currentSeasonYear; start += 5) {
+        periodStarts.push(start);
+    }
+
     // Using gradient: older periods more transparent, newer more opaque
     // All using similar blue/purple hue but varying opacity
-    const periods = [
-        { label: '1995-99', years: [1995, 1996, 1997, 1998, 1999], opacity: 0.25 },
-        { label: '2000-04', years: [2000, 2001, 2002, 2003, 2004], opacity: 0.40 },
-        { label: '2005-09', years: [2005, 2006, 2007, 2008, 2009], opacity: 0.55 },
-        { label: '2010-14', years: [2010, 2011, 2012, 2013, 2014], opacity: 0.70 },
-        { label: '2015-19', years: [2015, 2016, 2018, 2019], opacity: 0.85 }, // Note: 2017 excluded
-        { label: '2020-24', years: [2020, 2021, 2022, 2023, 2024], opacity: 1.0 }
-    ].map((p, i, arr) => ({
-        ...p,
-        color: `rgba(102, 126, 234, ${p.opacity})` // Purple-blue gradient
-    }));
+    const periods = periodStarts.map((start, i) => {
+        const end = Math.min(start + 4, currentSeasonYear - 1);
+        const years = [];
+        for (let year = start; year <= end; year++) {
+            years.push(year);
+        }
+        const opacity = 0.25 + 0.75 * i / Math.max(periodStarts.length - 1, 1);
+        return {
+            label: end > start ? `${start}-${String(end).slice(-2)}` : `${start}`,
+            years,
+            color: `rgba(102, 126, 234, ${opacity})` // Purple-blue gradient
+        };
+    });
 
     const result = [];
 

@@ -311,7 +311,7 @@ function prepareDailySeries(data, hourlyData = null) {
           }
           
           console.log(`Updated met day ${currentMetDayCET}: ${todayValue.snowfall.toFixed(1)} cm, SLR: ${todayValue.slr.toFixed(1)}`);
-        } else {
+        } else if (isInSeason(currentMetDayCET, getSeasonStartYear(data[0].date))) {
           // Current met day not in CSV yet - ADD it as a new entry
           console.log(`Adding met day ${currentMetDayCET} to daily data: ${todayValue.snowfall.toFixed(1)} cm, SLR: ${todayValue.slr.toFixed(1)}`);
           
@@ -986,7 +986,10 @@ function renderHourlyChart(data) {
 function showError(elementId, message) {
   const element = document.getElementById(elementId).parentElement; // Gå upp till chart-container
   if (element) {
-      element.innerHTML = `<div class="chart-title">${element.querySelector('.chart-title').textContent}</div><div class="error">${message}</div>`;
+      // The daily chart container has no title
+      const title = element.querySelector('.chart-title');
+      const titleHtml = title ? `<div class="chart-title">${title.textContent}</div>` : '';
+      element.innerHTML = `${titleHtml}<div class="error">${message}</div>`;
   }
 }
 

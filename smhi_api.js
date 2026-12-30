@@ -11,7 +11,7 @@ const PARAMETER_CODES = {
   // wind_gust: 18,  // Not available for station 124300
   humidity: 6,         // Parameter 6: Relativ luftfuktighet (Relative humidity in %)
   wind_speed: 4,      // Parameter 4: Vindhastighet (Wind speed in m/s)
-  visibility: 19
+  visibility: 12      // Parameter 12: Sikt (Visibility in meters)
 };
 
 /**

@@ -53,14 +53,21 @@ function getCurrentSeasonStartYear() {
 }
 
 /**
+ * Check if a date is within a season (Nov 1 - Apr 30)
+ * @param {string} dateStr - Date as YYYY-MM-DD
+ * @param {number} startYear - Starting year of the season
+ */
+function isInSeason(dateStr, startYear) {
+  return dateStr >= `${startYear}-11-01` && dateStr <= `${startYear + 1}-04-30`;
+}
+
+/**
  * Keep only the rows within a season (Nov 1 - Apr 30)
  * @param {Array<Object>} rows - Rows with a YYYY-MM-DD date
  * @param {number} startYear - Starting year of the season
  */
 function filterSeasonRows(rows, startYear) {
-  const start = `${startYear}-11-01`;
-  const end = `${startYear + 1}-04-30`;
-  return rows.filter(row => row.date >= start && row.date <= end);
+  return rows.filter(row => isInSeason(row.date, startYear));
 }
 
 /**
@@ -80,6 +87,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getObservationDay,
     getSeasonStartYear,
     getCurrentSeasonStartYear,
+    isInSeason,
     filterSeasonRows,
     getSeasonFilename
   };
